@@ -229,7 +229,7 @@ export class CallsService {
   validateSignalingAccess(
     callId: string,
     userId: string,
-    signalType: 'offer' | 'answer' | 'ice-candidate',
+    signalType: 'offer' | 'answer' | 'ice-candidate' | 'recording-status',
   ): { call: CallSession; recipientIds: string[] } {
     const call = this.requireCall(callId, userId);
 

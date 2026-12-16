@@ -22,6 +22,8 @@ import {
   CallLifecycleEvent,
   CallOfferDto,
   CallOfferEvent,
+  CallRecordingStatusDto,
+  CallRecordingStatusEvent,
   CallSession,
   UserOfflineEvent,
   UserRegisterDto,
@@ -347,6 +349,56 @@ export class WebsocketGateway
   @SubscribeMessage('users:list')
   handleUsersList(@ConnectedSocket() client: Socket): void {
     client.emit('users:list', this.buildUsersListEvent());
+  }
+
+  @SubscribeMessage('call:recording-status')
+  handleCallRecordingStatus(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: CallRecordingStatusDto,
+  ): void {
+    try {
+      const user = this.requireRegisteredUser(client);
+      if (
+        !payload ||
+        typeof payload.callId !== 'string' ||
+        typeof payload.isRecording !== 'boolean'
+      ) {
+        this.emitError(
+          client,
+          user.userId,
+          'INVALID_PAYLOAD',
+          'Payload must include callId and boolean isRecording.',
+        );
+        return;
+      }
+
+      const { call, recipientIds } = this.callsService.validateSignalingAccess(
+        payload.callId,
+        user.userId,
+        'recording-status',
+      );
+
+      this.logger.log(
+        `Recording status changed: callId="${call.callId}" user="${user.userId}" isRecording=${payload.isRecording}`,
+      );
+
+      const event: CallRecordingStatusEvent = {
+        callId: call.callId,
+        callerId: call.callerId,
+        calleeId: call.calleeId,
+        userId: user.userId,
+        isRecording: payload.isRecording,
+        timestamp: new Date().toISOString(),
+      };
+
+      for (const recipientId of recipientIds) {
+        this.server
+          .to(this.getUserRoom(recipientId))
+          .emit('call:recording-status', event);
+      }
+    } catch (error) {
+      this.handleGatewayError(client, error);
+    }
   }
 
   @SubscribeMessage('call:offer')

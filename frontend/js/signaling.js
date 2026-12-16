@@ -47,6 +47,7 @@ export class SignalingClient {
       ['call:offer', 'onCallOffer'],
       ['call:answer', 'onCallAnswer'],
       ['call:ice-candidate', 'onCallIceCandidate'],
+      ['call:recording-status', 'onCallRecordingStatus'],
       ['call:error', 'onCallError'],
       ['user:offline', 'onUserOffline'],
     ];
@@ -96,5 +97,9 @@ export class SignalingClient {
 
   sendIceCandidate(callId, candidate) {
     this.socket?.emit('call:ice-candidate', { callId, candidate });
+  }
+
+  sendRecordingStatus(callId, isRecording) {
+    this.socket?.emit('call:recording-status', { callId, isRecording });
   }
 }

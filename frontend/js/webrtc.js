@@ -213,6 +213,10 @@ export function toggleMicrophone() {
   return !nextEnabled;
 }
 
+export function getAudioStreams() {
+  return { localStream, remoteStream };
+}
+
 export function startMicLevelMonitor(onLevel) {
   stopMicLevelMonitor();
   if (!localStream || typeof onLevel !== 'function') {

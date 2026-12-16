@@ -1,8 +1,16 @@
+import {
+  fetchRecordings,
+  isRecordingActive,
+  startCallRecording,
+  stopCallRecording,
+  uploadCallRecording,
+} from './recorder.js';
 import { SignalingClient } from './signaling.js';
 import {
   closePeerConnection,
   createAnswer,
   createOffer,
+  getAudioStreams,
   handleAnswer,
   handleIceCandidate,
   handleOffer,
@@ -22,6 +30,8 @@ const state = {
   callStatus: 'idle', // idle | calling | ringing | connected | ended
   isMuted: false,
   isSpeakerMuted: false,
+  isRecording: false,
+  remoteRecordingBy: null,
   onlineUsers: [],
   endedResetTimer: null,
   callTimerInterval: null,
@@ -44,6 +54,11 @@ const els = {
   hangupBtn: document.getElementById('hangup-btn'),
   muteBtn: document.getElementById('mute-btn'),
   speakerBtn: document.getElementById('speaker-btn'),
+  recordBtn: document.getElementById('record-btn'),
+  recordingBadge: document.getElementById('recording-badge'),
+  recordingBadgeText: document.getElementById('recording-badge-text'),
+  refreshRecordingsBtn: document.getElementById('refresh-recordings-btn'),
+  recordingsList: document.getElementById('recordings-list'),
   enableAudioBtn: document.getElementById('enable-audio-btn'),
   micMeterWrap: document.getElementById('mic-meter-wrap'),
   micMeterBar: document.getElementById('mic-meter-bar'),
@@ -209,6 +224,7 @@ function render() {
   els.rejectBtn.classList.toggle('hidden', !isRinging);
   els.muteBtn.classList.toggle('hidden', !isConnected);
   els.speakerBtn.classList.toggle('hidden', !isConnected);
+  els.recordBtn.classList.toggle('hidden', !isConnected);
   els.micMeterWrap.classList.toggle('hidden', !isConnected);
   els.hangupBtn.classList.toggle('hidden', !(isCalling || isConnected));
 
@@ -220,18 +236,106 @@ function render() {
     ? 'Speaker Off'
     : 'Speaker On';
 
+  els.recordBtn.classList.toggle('recording', state.isRecording);
+  els.recordBtn.querySelector('span').textContent = state.isRecording
+    ? 'Stop Rec'
+    : 'Record';
+
+  const showRecBadge =
+    isConnected && (state.isRecording || Boolean(state.remoteRecordingBy));
+  els.recordingBadge.classList.toggle('hidden', !showRecBadge);
+  if (showRecBadge) {
+    els.recordingBadgeText.textContent = state.isRecording
+      ? 'REC (You)'
+      : `REC (${state.remoteRecordingBy})`;
+  }
+
   renderOnlineUsers();
 }
 
+async function finalizeActiveRecordingIfAny(callId, recordedBy) {
+  if (!isRecordingActive()) {
+    return;
+  }
+
+  try {
+    const result = await stopCallRecording();
+    if (result && result.blob.size > 0 && callId) {
+      appendLog('Uploading call recording...');
+      await uploadCallRecording(callId, recordedBy, result.blob, result.mimeType);
+      appendLog('Call recording saved on server.');
+      showFeedback('Call recording saved.', 'success');
+      void loadRecordingsList();
+    }
+  } catch (err) {
+    appendLog(`Recording upload error: ${err.message}`, 'error');
+    showFeedback(`Recording save failed: ${err.message}`, 'error');
+  }
+}
+
+async function loadRecordingsList() {
+  try {
+    const recordings = await fetchRecordings();
+    els.recordingsList.innerHTML = '';
+
+    if (recordings.length === 0) {
+      const empty = document.createElement('li');
+      empty.className = 'recording-meta';
+      empty.textContent = 'No recordings saved yet.';
+      els.recordingsList.appendChild(empty);
+      return;
+    }
+
+    for (const rec of recordings) {
+      const li = document.createElement('li');
+      li.className = 'recording-item';
+
+      const meta = document.createElement('div');
+      meta.className = 'recording-meta';
+
+      const label = document.createElement('span');
+      const kb = Math.max(1, Math.round(rec.sizeBytes / 1024));
+      label.textContent = `${rec.recordedBy} • ${kb} KB`;
+
+      const link = document.createElement('a');
+      link.href = rec.url;
+      link.download = rec.filename;
+      link.textContent = 'Download';
+
+      meta.append(label, link);
+
+      const audio = document.createElement('audio');
+      audio.controls = true;
+      audio.preload = 'none';
+      audio.src = rec.url;
+
+      li.append(meta, audio);
+      els.recordingsList.appendChild(li);
+    }
+  } catch (err) {
+    appendLog(`Could not load recordings: ${err.message}`, 'warn');
+  }
+}
+
 function resetToEndedThenIdle(reasonMessage, level = 'info') {
+  const previousCallId = state.currentCallId;
+  const recordedBy = state.myUserId;
+
   clearEndedResetTimer();
   stopCallTimer();
+
+  if (isRecordingActive()) {
+    void finalizeActiveRecordingIfAny(previousCallId, recordedBy);
+  }
+
   closePeerConnection(els.localAudio, els.remoteAudio);
 
   state.currentCallId = null;
   state.remoteUserId = null;
   state.isMuted = false;
   state.isSpeakerMuted = false;
+  state.isRecording = false;
+  state.remoteRecordingBy = null;
   state.calleeSetupPromise = null;
   els.enableAudioBtn.classList.add('hidden');
   els.micMeterBar.style.width = '0%';
@@ -394,6 +498,7 @@ function handleConnect() {
         state.myUserId = payload.userId;
         showFeedback(`Signed in as "${payload.userId}".`, 'success');
         appendLog(`Registered as "${payload.userId}".`);
+        void loadRecordingsList();
         render();
       },
       onUsersList: (payload) => {
@@ -515,6 +620,19 @@ function handleConnect() {
         } catch (error) {
           appendLog(`Failed to add ICE candidate: ${error.message}`, 'error');
         }
+      },
+      onCallRecordingStatus: (payload) => {
+        if (state.currentCallId !== payload.callId) {
+          return;
+        }
+        state.remoteRecordingBy = payload.isRecording ? payload.userId : null;
+        appendLog(
+          payload.isRecording
+            ? `${payload.userId} started recording this call.`
+            : `${payload.userId} stopped recording.`,
+          'warn',
+        );
+        render();
       },
       onUserOffline: (payload) => {
         if (state.currentCallId && payload.callId === state.currentCallId) {
@@ -668,6 +786,32 @@ function handleEnableAudio() {
     });
 }
 
+async function handleToggleRecord() {
+  if (!state.currentCallId || state.callStatus !== 'connected') {
+    return;
+  }
+
+  if (!state.isRecording) {
+    try {
+      const { localStream, remoteStream } = getAudioStreams();
+      startCallRecording(localStream, remoteStream);
+      state.isRecording = true;
+      signaling.sendRecordingStatus(state.currentCallId, true);
+      appendLog('Started recording call (local + remote audio).');
+      render();
+    } catch (err) {
+      showFeedback(`Cannot start recording: ${err.message}`, 'error');
+      appendLog(`Recording error: ${err.message}`, 'error');
+    }
+    return;
+  }
+
+  state.isRecording = false;
+  signaling.sendRecordingStatus(state.currentCallId, false);
+  render();
+  await finalizeActiveRecordingIfAny(state.currentCallId, state.myUserId);
+}
+
 els.connectBtn.addEventListener('click', handleConnect);
 els.disconnectBtn.addEventListener('click', handleDisconnect);
 els.callBtn.addEventListener('click', handleInitiateCall);
@@ -676,6 +820,8 @@ els.rejectBtn.addEventListener('click', handleRejectCall);
 els.hangupBtn.addEventListener('click', handleHangupCall);
 els.muteBtn.addEventListener('click', handleToggleMute);
 els.speakerBtn.addEventListener('click', handleToggleSpeaker);
+els.recordBtn.addEventListener('click', () => void handleToggleRecord());
+els.refreshRecordingsBtn.addEventListener('click', () => void loadRecordingsList());
 els.enableAudioBtn.addEventListener('click', handleEnableAudio);
 
 els.usernameInput.addEventListener('keydown', (e) => {

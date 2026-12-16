@@ -87,6 +87,11 @@
             Incoming Audio Call from <strong id="incoming-caller-name">Unknown</strong>
           </div>
 
+          <div id="recording-badge" class="rec-badge hidden" role="status">
+            <span class="rec-dot"></span>
+            <span id="recording-badge-text">REC</span>
+          </div>
+
           <div class="caller-stage">
             <div id="caller-avatar" class="avatar-circle">?</div>
             <h2 id="remote-user-id" class="remote-name">—</h2>
@@ -117,6 +122,9 @@
             <button id="speaker-btn" class="circle-btn circle-speaker hidden" type="button" title="Mute / Unmute Incoming Speaker">
               <span>Speaker On</span>
             </button>
+            <button id="record-btn" class="circle-btn circle-record hidden" type="button" title="Start / Stop Recording">
+              <span>Record</span>
+            </button>
             <button id="hangup-btn" class="circle-btn circle-reject hidden" type="button" title="Hangup">
               <span>Hangup</span>
             </button>
@@ -126,13 +134,22 @@
         <!-- Hidden muted local mic preview element (never played to speakers) -->
         <audio id="local-audio" autoplay playsinline muted hidden></audio>
 
-        <!-- Collapsible Debug / Remote Speaker Drawer -->
+        <!-- Collapsible Debug / Recordings / Speaker Drawer -->
         <details class="debug-drawer">
-          <summary>Speaker Output &amp; Event Log</summary>
+          <summary>Recordings, Speaker &amp; Event Log</summary>
           <div class="debug-content">
             <div class="audio-box">
               <label for="remote-audio">Remote Caller Audio (Speaker)</label>
               <audio id="remote-audio" autoplay playsinline controls></audio>
+            </div>
+            <div class="recordings-section">
+              <div class="recordings-header">
+                <span>Saved Recordings</span>
+                <button id="refresh-recordings-btn" class="btn btn-ghost btn-sm" type="button">
+                  Refresh
+                </button>
+              </div>
+              <ul id="recordings-list" class="recordings-list"></ul>
             </div>
             <ul id="event-log" class="log-list"></ul>
           </div>

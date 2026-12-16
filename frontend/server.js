@@ -85,7 +85,10 @@ function handleUpgrade(req, socket, head) {
 function requestListener(req, res) {
   const requestPath = (req.url || '/').split('?')[0];
 
-  if (requestPath.startsWith('/socket.io')) {
+  if (
+    requestPath.startsWith('/socket.io') ||
+    requestPath.startsWith('/recordings')
+  ) {
     proxyHttpToBackend(req, res);
     return;
   }

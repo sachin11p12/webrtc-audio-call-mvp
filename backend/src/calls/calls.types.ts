@@ -126,3 +126,16 @@ export interface OnlineUserItem {
 export interface UsersListEvent extends BaseCallEventPayload {
   users: OnlineUserItem[];
 }
+
+export interface CallRecordingStatusDto {
+  callId: string;
+  isRecording: boolean;
+}
+
+export interface CallRecordingStatusEvent extends BaseCallEventPayload {
+  callId: string;
+  callerId: string;
+  calleeId: string;
+  userId: string;
+  isRecording: boolean;
+}
