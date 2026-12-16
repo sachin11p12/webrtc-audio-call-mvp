@@ -1,0 +1,10 @@
+{
+  "name": "webrtc-audio-call-frontend",
+  "version": "1.0.0",
+  "description": "Vanilla JS frontend for 1-to-1 WebRTC audio calling MVP",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

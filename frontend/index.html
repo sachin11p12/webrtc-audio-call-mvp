@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Audio Phone — WebRTC MVP</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="page-wrapper">
+      <div class="phone-shell">
+        <div class="phone-notch"></div>
+
+        <!-- Phone Top Status Bar -->
+        <header class="phone-statusbar">
+          <div class="status-left">
+            <span id="ws-dot" class="dot" data-status="disconnected"></span>
+            <span id="ws-status" class="ws-text" data-status="disconnected">disconnected</span>
+          </div>
+          <div class="status-right">
+            <span id="my-user-id" class="my-id-pill">Not signed in</span>
+            <span id="call-status" class="call-pill" data-status="idle">idle</span>
+          </div>
+        </header>
+
+        <!-- Toast / Feedback Banner -->
+        <div id="feedback-box" class="feedback hidden" role="status"></div>
+
+        <!-- SCREEN 1: Sign In / Connect -->
+        <section id="screen-login" class="screen">
+          <div class="login-hero">
+            <div class="app-icon" aria-hidden="true">📞</div>
+            <h1>Audio Phone</h1>
+            <p class="muted-text">Sign in with a username to start calling</p>
+          </div>
+
+          <div class="login-form">
+            <input
+              id="username-input"
+              type="text"
+              placeholder="Your username (e.g. sachin)"
+              autocomplete="off"
+            />
+            <button id="connect-btn" class="btn btn-primary btn-block" type="button">
+              Connect
+            </button>
+          </div>
+
+          <div class="how-to-box">
+            <strong>How to test:</strong>
+            <ol>
+              <li>Connect here as <code>sachin</code>.</li>
+              <li>Open another tab/device, connect as <code>rahul</code>.</li>
+              <li>Tap the green Call button next to <code>rahul</code>.</li>
+            </ol>
+          </div>
+        </section>
+
+        <!-- SCREEN 2: Contacts / Online Users -->
+        <section id="screen-contacts" class="screen hidden">
+          <div class="contacts-header">
+            <div>
+              <h2>Online Users</h2>
+              <p class="muted-text small">Tap a user to call directly</p>
+            </div>
+            <button id="disconnect-btn" class="btn btn-ghost btn-sm" type="button">
+              Sign out
+            </button>
+          </div>
+
+          <ul id="online-users-list" class="contacts-list"></ul>
+
+          <div class="manual-dial">
+            <input
+              id="target-user-input"
+              type="text"
+              placeholder="Or type user ID (e.g. rahul)"
+              autocomplete="off"
+            />
+            <button id="call-btn" class="btn btn-success" type="button">Call</button>
+          </div>
+        </section>
+
+        <!-- SCREEN 3: Active / Ringing / Calling -->
+        <section id="screen-call" class="screen hidden">
+          <div id="incoming-banner" class="incoming-tag hidden" role="alert">
+            Incoming Audio Call from <strong id="incoming-caller-name">Unknown</strong>
+          </div>
+
+          <div class="caller-stage">
+            <div id="caller-avatar" class="avatar-circle">?</div>
+            <h2 id="remote-user-id" class="remote-name">—</h2>
+            <p id="call-timer" class="call-subtext">Calling...</p>
+
+            <div id="mic-meter-wrap" class="mic-meter-wrap hidden">
+              <span class="mic-meter-label">Your Mic</span>
+              <div class="mic-meter-track">
+                <div id="mic-meter-bar" class="mic-meter-bar"></div>
+              </div>
+            </div>
+
+            <button id="enable-audio-btn" class="btn btn-success btn-sm hidden" type="button">
+              Tap to Enable Speaker Audio
+            </button>
+          </div>
+
+          <div class="call-controls">
+            <button id="accept-btn" class="circle-btn circle-accept hidden" type="button" title="Accept Call">
+              <span>Accept</span>
+            </button>
+            <button id="reject-btn" class="circle-btn circle-reject hidden" type="button" title="Reject Call">
+              <span>Reject</span>
+            </button>
+            <button id="mute-btn" class="circle-btn circle-mute hidden" type="button" title="Mute / Unmute Your Mic">
+              <span>Mute Mic</span>
+            </button>
+            <button id="speaker-btn" class="circle-btn circle-speaker hidden" type="button" title="Mute / Unmute Incoming Speaker">
+              <span>Speaker On</span>
+            </button>
+            <button id="hangup-btn" class="circle-btn circle-reject hidden" type="button" title="Hangup">
+              <span>Hangup</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Hidden muted local mic preview element (never played to speakers) -->
+        <audio id="local-audio" autoplay playsinline muted hidden></audio>
+
+        <!-- Collapsible Debug / Remote Speaker Drawer -->
+        <details class="debug-drawer">
+          <summary>Speaker Output &amp; Event Log</summary>
+          <div class="debug-content">
+            <div class="audio-box">
+              <label for="remote-audio">Remote Caller Audio (Speaker)</label>
+              <audio id="remote-audio" autoplay playsinline controls></audio>
+            </div>
+            <ul id="event-log" class="log-list"></ul>
+          </div>
+        </details>
+
+        <div class="phone-home-bar"></div>
+      </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
