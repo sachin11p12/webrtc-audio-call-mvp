@@ -1,25 +1,33 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import * as fs from 'fs/promises';
-import * as path from 'path';
-
-export interface SavedRecording {
-  filename: string;
-  callId: string;
-  recordedBy: string;
-  sizeBytes: number;
-  createdAt: string;
-  url: string;
-}
+import { Injectable, Logger } from '@nestjs/common';
+import { Response } from 'express';
+import {
+  RecordingStorageDriver,
+  RecordingStorageMode,
+  SavedRecording,
+} from './recordings.types';
+import { LocalRecordingStorage } from './storage/local-recording.storage';
+import { S3RecordingStorage } from './storage/s3-recording.storage';
 
 @Injectable()
 export class RecordingsService {
   private readonly logger = new Logger(RecordingsService.name);
-  private readonly storageDir = path.resolve(
-    process.env.RECORDINGS_DIR || path.join(process.cwd(), 'recordings'),
-  );
+  private readonly driver: RecordingStorageDriver;
 
-  private async ensureStorageDir(): Promise<void> {
-    await fs.mkdir(this.storageDir, { recursive: true });
+  constructor() {
+    const useS3 =
+      String(process.env.RECORDINGS_USE_S3 || 'false').toLowerCase() === 'true';
+
+    this.driver = useS3
+      ? new S3RecordingStorage()
+      : new LocalRecordingStorage();
+
+    this.logger.log(
+      `Recordings storage initialized: mode="${this.driver.mode}" (RECORDINGS_USE_S3=${useS3})`,
+    );
+  }
+
+  getStorageMode(): RecordingStorageMode {
+    return this.driver.mode;
   }
 
   private sanitizeSegment(value: string, fallback: string): string {
@@ -27,86 +35,38 @@ export class RecordingsService {
     return cleaned || fallback;
   }
 
-  /**
-   * Saves a mixed audio recording buffer to disk.
-   * Structured as a standalone service so storage can later be swapped for S3/Blob.
-   */
   async saveRecording(
     callId: string,
     recordedBy: string,
     audioBuffer: Buffer,
     mimeType = 'audio/webm',
   ): Promise<SavedRecording> {
-    await this.ensureStorageDir();
-
     const safeCallId = this.sanitizeSegment(callId, 'unknown_call');
     const safeUser = this.sanitizeSegment(recordedBy, 'unknown_user');
     const ext = mimeType.includes('ogg') ? 'ogg' : 'webm';
-    const stamp = Date.now();
-    const filename = `${safeCallId}__${safeUser}__${stamp}.${ext}`;
-    const filePath = path.join(this.storageDir, filename);
+    const timestampMs = Date.now();
+    const filename = `${safeCallId}__${safeUser}__${timestampMs}.${ext}`;
 
-    await fs.writeFile(filePath, audioBuffer);
-
-    const record: SavedRecording = {
+    const record = await this.driver.save({
       filename,
       callId: safeCallId,
       recordedBy: safeUser,
-      sizeBytes: audioBuffer.length,
-      createdAt: new Date(stamp).toISOString(),
-      url: `/recordings/${encodeURIComponent(filename)}`,
-    };
+      audioBuffer,
+      mimeType,
+      timestampMs,
+    });
 
     this.logger.log(
-      `Saved recording: file="${filename}" callId="${safeCallId}" by="${safeUser}" size=${audioBuffer.length}B`,
+      `Saved recording [${this.driver.mode}]: file="${filename}" callId="${safeCallId}" by="${safeUser}" size=${audioBuffer.length}B`,
     );
-
     return record;
   }
 
   async listRecordings(): Promise<SavedRecording[]> {
-    await this.ensureStorageDir();
-    const entries = await fs.readdir(this.storageDir, { withFileTypes: true });
-    const items: SavedRecording[] = [];
-
-    for (const entry of entries) {
-      if (!entry.isFile() || !/\.(webm|ogg)$/i.test(entry.name)) {
-        continue;
-      }
-
-      const filePath = path.join(this.storageDir, entry.name);
-      const stat = await fs.stat(filePath);
-      const [callId = 'unknown', recordedBy = 'unknown'] = entry.name
-        .replace(/\.(webm|ogg)$/i, '')
-        .split('__');
-
-      items.push({
-        filename: entry.name,
-        callId,
-        recordedBy,
-        sizeBytes: stat.size,
-        createdAt: stat.birthtime.toISOString(),
-        url: `/recordings/${encodeURIComponent(entry.name)}`,
-      });
-    }
-
-    return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return this.driver.list();
   }
 
-  async getRecordingFilePath(filename: string): Promise<string> {
-    await this.ensureStorageDir();
-    const safeName = path.basename(filename);
-    const resolved = path.resolve(this.storageDir, safeName);
-
-    if (!resolved.startsWith(this.storageDir)) {
-      throw new NotFoundException('Recording not found.');
-    }
-
-    try {
-      await fs.access(resolved);
-      return resolved;
-    } catch {
-      throw new NotFoundException(`Recording "${safeName}" not found.`);
-    }
+  async streamRecording(filename: string, res: Response): Promise<void> {
+    await this.driver.sendToResponse(filename, res);
   }
 }

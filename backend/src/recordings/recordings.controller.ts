@@ -9,7 +9,8 @@ import {
   Res,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
-import { RecordingsService, SavedRecording } from './recordings.service';
+import { RecordingsService } from './recordings.service';
+import { RecordingStorageMode, SavedRecording } from './recordings.types';
 
 const MAX_RECORDING_BYTES = 50 * 1024 * 1024; // 50 MB MVP limit
 
@@ -40,9 +41,15 @@ export class RecordingsController {
   }
 
   @Get()
-  async listRecordings(): Promise<{ recordings: SavedRecording[] }> {
+  async listRecordings(): Promise<{
+    storage: RecordingStorageMode;
+    recordings: SavedRecording[];
+  }> {
     const recordings = await this.recordingsService.listRecordings();
-    return { recordings };
+    return {
+      storage: this.recordingsService.getStorageMode(),
+      recordings,
+    };
   }
 
   @Get(':filename')
@@ -50,8 +57,7 @@ export class RecordingsController {
     @Param('filename') filename: string,
     @Res() res: Response,
   ): Promise<void> {
-    const filePath = await this.recordingsService.getRecordingFilePath(filename);
-    res.sendFile(filePath);
+    await this.recordingsService.streamRecording(filename, res);
   }
 
   private readRawBody(req: Request, maxBytes: number): Promise<Buffer> {
